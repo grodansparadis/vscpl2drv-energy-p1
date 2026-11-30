@@ -7,6 +7,11 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- The same driver works in vscp-tcpip-daemon and vscp-mqtt-daemon. The library exports only the driver API and keeps its spdlog, fmt, json and VSCP helper code private. Before, it shared these with vscp-mqtt-daemon, and its logger setup stopped that daemon ("logger with name 'logger' already exists")
+- More than one instance of the driver can run in one daemon. The logging is set up once per process and shut down with the last instance, before the daemon unloads the library
+- No exception leaves the driver API; an error in VSCPOpen is reported as a failed open
+- The README and man page show the driver configuration for both daemons (JSON) instead of the old vscpd.conf XML
+- test/daemons/test_daemons.py runs the driver in both daemons and checks the events they deliver
 - Build against the latest vscp master (d75d4f5c6)
 - Man page vscpl2drv-energy-p1(1) describes the driver and its configuration file. It is converted from man/vscpl2drv-energy-p1.1.md with pandoc when the driver is built and installed in share/man/man1; old man page scripts and generated files are removed
 - Make scripts/download-artifacts.sh generic: every workflow, artifact name filters, and checksum files that cover other artifacts

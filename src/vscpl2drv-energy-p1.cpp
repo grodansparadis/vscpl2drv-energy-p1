@@ -46,6 +46,18 @@
 #include "vscpl2drv-energy-p1.h"
 #include "energy-p1-obj.h"
 
+#include <exception>
+
+// The driver is loaded by vscp-tcpip-daemon and vscp-mqtt-daemon. Only the
+// driver API below is exported (all other symbols are hidden, see
+// CMakeLists.txt) so the driver always uses its own spdlog, fmt, json and
+// vscp helper code and never the copies in the daemon that loaded it.
+#ifdef WIN32
+#define VSCP_DRIVER_API
+#else
+#define VSCP_DRIVER_API __attribute__((visibility("default")))
+#endif
+
 #ifdef WIN32
 #else
 void
@@ -195,24 +207,43 @@ removeDriverObject(long h)
 // VSCPOpen
 //
 
-extern "C" long
+// No exception may leave the driver API: the daemon calling it is C code as
+// far as the driver knows, and an exception would stop the daemon.
+
+extern "C" VSCP_DRIVER_API long
 VSCPOpen(const char* pPathConfig, const char* pguid)
 {
-    long h = 0;
+    if ((NULL == pPathConfig) || (NULL == pguid)) {
+        return 0;
+    }
 
-    CEnergyP1* pdrvObj = new CEnergyP1();
-    if (NULL != pdrvObj) {
-
-        //cguid guid(pguid);
+    long h             = 0;
+    CEnergyP1* pdrvObj = NULL;
+    try {
+        pdrvObj          = new CEnergyP1();
         std::string path = pPathConfig;
         if (path.length() && pdrvObj->open(path, (const uint8_t *)pguid)) {
+            h = addDriverObject(pdrvObj);
+        }
+    }
+    catch (const std::exception& ex) {
+#ifndef WIN32
+        syslog(LOG_ERR, "[vscpl2drv-energy-p1] VSCPOpen failed: %s", ex.what());
+#endif
+        h = 0;
+    }
+    catch (...) {
+#ifndef WIN32
+        syslog(LOG_ERR, "[vscpl2drv-energy-p1] VSCPOpen failed");
+#endif
+        h = 0;
+    }
 
-            if (!(h = addDriverObject(pdrvObj))) {
-                delete pdrvObj;
-            }
-
-        } else {
+    if (!h && (NULL != pdrvObj)) {
+        try {
             delete pdrvObj;
+        }
+        catch (...) {
         }
     }
 
@@ -223,7 +254,7 @@ VSCPOpen(const char* pPathConfig, const char* pguid)
 //  VSCPClose
 //
 
-extern "C" int
+extern "C" VSCP_DRIVER_API int
 VSCPClose(long handle)
 {
     CEnergyP1* pdrvObj = getDriverObject(handle);
@@ -231,8 +262,13 @@ VSCPClose(long handle)
         return 0;
     }
 
-    pdrvObj->close();
-    removeDriverObject(handle);
+    try {
+        pdrvObj->close();
+        removeDriverObject(handle);
+    }
+    catch (...) {
+        return CANAL_ERROR_INTERNAL;
+    }
 
     return CANAL_ERROR_SUCCESS;
 }
@@ -241,7 +277,7 @@ VSCPClose(long handle)
 //  VSCPWrite
 //
 
-extern "C" int
+extern "C" VSCP_DRIVER_API int
 VSCPWrite(long handle, const vscpEvent* pEvent, unsigned long timeout)
 {
     CEnergyP1* pdrvObj = getDriverObject(handle);
@@ -259,7 +295,7 @@ VSCPWrite(long handle, const vscpEvent* pEvent, unsigned long timeout)
 //  VSCPRead
 //
 
-extern "C" int
+extern "C" VSCP_DRIVER_API int
 VSCPRead(long handle, vscpEvent* pEvent, unsigned long timeout)
 {
     int rv = 0;
@@ -304,24 +340,30 @@ VSCPRead(long handle, vscpEvent* pEvent, unsigned long timeout)
     }
 
     pthread_mutex_lock(&pdrvObj->m_mutexReceiveQueue);
-    vscpEvent* pLocalEvent = pdrvObj->m_receiveList.front();
-    pdrvObj->m_receiveList.pop_front();
+    vscpEvent* pLocalEvent = NULL;
+    if (!pdrvObj->m_receiveList.empty()) {
+        pLocalEvent = pdrvObj->m_receiveList.front();
+        pdrvObj->m_receiveList.pop_front();
+    }
     pthread_mutex_unlock(&pdrvObj->m_mutexReceiveQueue);
     if (NULL == pLocalEvent) {
         return CANAL_ERROR_MEMORY;
     }
 
-    vscp_copyEvent(pEvent, pLocalEvent);
+    // pEvent may be uninitialized (vscp-tcpip-daemon) or zeroed
+    // (vscp-mqtt-daemon); the copy sets every field. The caller frees
+    // pEvent->pdata with delete[].
+    bool bCopied = vscp_copyEvent(pEvent, pLocalEvent);
     vscp_deleteEvent_v2(&pLocalEvent);
 
-    return CANAL_ERROR_SUCCESS;
+    return bCopied ? CANAL_ERROR_SUCCESS : CANAL_ERROR_MEMORY;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 // VSCPGetVersion
 //
 
-extern "C" unsigned long
+extern "C" VSCP_DRIVER_API unsigned long
 VSCPGetVersion(void)
 {
     unsigned long ver = static_cast<unsigned long>(MAJOR_VERSION) << 24 |
@@ -335,7 +377,7 @@ VSCPGetVersion(void)
 // VSCPGetVendorString
 //
 
-extern "C" const char *
+extern "C" VSCP_DRIVER_API const char *
 VSCPGetVendorString(void)
 {
     return VSCP_DLL_VENDOR;

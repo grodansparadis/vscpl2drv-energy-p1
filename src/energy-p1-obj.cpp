@@ -83,6 +83,7 @@
 #include <string>
 #include <cerrno>
 #include <chrono>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -99,6 +100,56 @@ workerThread(void *pData);
 
 static std::vector<char *>
 splitBufferIntoLines(char *buf, size_t len);
+
+//////////////////////////////////////////////////////////////////////
+// Logging
+//
+// The spdlog registry is private to the driver library (only the driver API
+// is exported), so it is the same whichever daemon loads the driver. It is
+// shared by all driver objects in the process: it is set up when the first
+// object is created and shut down (logger threads stopped) when the last one
+// is deleted, which is before the daemon unloads the library.
+//
+
+namespace {
+
+std::mutex s_loggingMutex;
+int s_loggingUsers = 0;
+
+void
+loggingAcquire(void)
+{
+  std::lock_guard<std::mutex> lock(s_loggingMutex);
+  if (0 != s_loggingUsers++) {
+    return;
+  }
+
+  spdlog::init_thread_pool(8192, 1);
+
+  // Flush log every five seconds
+  spdlog::flush_every(std::chrono::seconds(5));
+
+  auto console = spdlog::get("console");
+  if (!console) {
+    console = spdlog::stdout_color_mt("console");
+  }
+  // Start out with level=info. Config may change this
+  spdlog::set_level(spdlog::level::info);
+  spdlog::set_pattern("[vscpl2drv-energy-p1] [%^%l%$] %v");
+  spdlog::set_default_logger(console);
+}
+
+void
+loggingRelease(void)
+{
+  std::lock_guard<std::mutex> lock(s_loggingMutex);
+  if ((s_loggingUsers > 0) && (0 == --s_loggingUsers)) {
+    spdlog::drop_all();
+    spdlog::shutdown();
+  }
+}
+
+} // namespace
 
 //////////////////////////////////////////////////////////////////////
 // CEnergyP1
@@ -138,17 +189,7 @@ CEnergyP1::CEnergyP1()
   // Change locale to get the correct decimal point "."
   setlocale(LC_NUMERIC, "C");
 
-  // Init pool
-  spdlog::init_thread_pool(8192, 1);
-
-  // Flush log every five seconds
-  spdlog::flush_every(std::chrono::seconds(5));
-
-  auto console = spdlog::stdout_color_mt("console");
-  // Start out with level=info. Config may change this
-  spdlog::set_level(spdlog::level::info);
-  spdlog::set_pattern("[vscpl2drv-energy-p1] [%^%l%$] %v");
-  spdlog::set_default_logger(console);
+  loggingAcquire();
 
   spdlog::debug("Starting the vscpl2drv-energy-p1 driver...");
 
@@ -203,9 +244,8 @@ CEnergyP1::~CEnergyP1()
   }
   m_listItems.clear();
 
-  // Shutdown logger in a nice way
-  spdlog::drop_all();
-  spdlog::shutdown();
+  // Shutdown logger in a nice way if this is the last driver object
+  loggingRelease();
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -230,13 +270,11 @@ CEnergyP1::open(std::string &path, const uint8_t *pguid)
   // Read configuration file
   if (!doLoadConfig(path)) {
     spdlog::error("Failed to load configuration file [{}]", path.c_str());
-    spdlog::drop_all();
     return false;
   }
 
   if (!startWorkerThread()) {
     spdlog::error("Failed to start worker thread.");
-    spdlog::drop_all();
     return false;
   }
 
@@ -250,15 +288,12 @@ CEnergyP1::open(std::string &path, const uint8_t *pguid)
 void
 CEnergyP1::close(void)
 {
+  // The logging is shut down when the last driver object is deleted
   if (!m_bWorkerThreadRunning) {
-    spdlog::drop_all();
     return;
   }
 
   stopWorkerThread();
-
-  spdlog::drop_all();
-  spdlog::shutdown();
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -573,8 +608,9 @@ CEnergyP1::doLoadConfig(std::string &path, bool configureLogging)
     logger->flush_on(spdlog::level::debug);
     spdlog::flush_every(std::chrono::seconds(5));
 
-    // logger->set_level(spdlog::level::trace);
-    spdlog::register_logger(logger);
+    // Replaces the logger of an earlier configuration (or of another
+    // driver object in the process) without the "already exists" exception
+    // that register_logger() would throw
     spdlog::set_default_logger(logger);
   }
 

@@ -262,6 +262,32 @@ add_library(vscpl2drv-energy-p1
     $<$<NOT:$<BOOL:${WIN32}>>:${VSCP_ROOT}/src/common/com-linux.cpp>
   ) 
 
+# The driver is loaded by both vscp-tcpip-daemon and vscp-mqtt-daemon. Keep
+# everything but the driver API private so the driver behaves the same in
+# both: with default visibility the dynamic linker binds the driver's spdlog
+# (its logger registry), fmt, json and vscp helper code to the copies a
+# daemon exports, so the driver would share, and replace, the daemon's
+# loggers, or use code from another version of a library.
+if(NOT WIN32)
+    set_target_properties(vscpl2drv-energy-p1 PROPERTIES
+        C_VISIBILITY_PRESET hidden
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        # Function-local statics in headers (the spdlog registry) are
+        # otherwise "unique" symbols that the dynamic linker merges across
+        # all loaded objects, whatever their visibility
+        target_compile_options(vscpl2drv-energy-p1 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-gnu-unique>)
+    endif()
+    if(NOT APPLE)
+        target_link_options(vscpl2drv-energy-p1 PRIVATE
+            "LINKER:--version-script=${CMAKE_SOURCE_DIR}/cmake/driver-exports.map"
+            "LINKER:-Bsymbolic")
+        set_property(TARGET vscpl2drv-energy-p1 APPEND PROPERTY
+            LINK_DEPENDS "${CMAKE_SOURCE_DIR}/cmake/driver-exports.map")
+    endif()
+endif()
+
 if (WIN32)    
     find_package(pthreads REQUIRED)
     find_path(PTHREAD_INCLUDE_DIR pthread.h)

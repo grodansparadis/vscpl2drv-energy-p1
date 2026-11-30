@@ -10,7 +10,7 @@ vscpl2drv-energy-p1 - read a smart electricity meter's P1 port
 
 **libvscpl2drv-energy-p1.so** (Linux), **vscpl2drv-energy-p1.dll** (Windows), **libvscpl2drv-energy-p1.dylib** (macOS)
 
-A VSCP Level II driver. It is loaded by the VSCP daemon (**vscpd**(8)), VSCP Works or any other program that uses the VSCP Level II driver API, and is configured with the JSON configuration file described below. The path of the configuration file is given to the driver when it is opened (**path-config** in the daemon's driver configuration).
+A VSCP Level II driver. It is loaded by a VSCP daemon (vscp-tcpip-daemon, **vscpd**(8), or vscp-mqtt-daemon, **mqttvscpd**(8)), VSCP Works or any other program that uses the VSCP Level II driver API, and is configured with the JSON configuration file described below. The path of the configuration file is given to the driver when it is opened (**path-config** in the daemon's driver configuration).
 
 # DESCRIPTION
 
@@ -22,35 +22,82 @@ A driver that read data from a [DSMR V5.0.2 P1](https://www.netbeheernederland.n
 
 ### VSCP daemon driver config
 
-The VSCP daemon configuration is (normally) located at */etc/vscp/vscpd.conf*. To use the vscpl2drv-energy-p1.so driver there must be an entry in the
+The driver works the same with both VSCP daemons:
 
+- **vscp-tcpip-daemon** (`vscpd`). The measurement events go to the clients of the daemon's tcp/ip interface.
+- **vscp-mqtt-daemon** (`mqttvscpd`). The measurement events are published on the MQTT broker set in the driver's `mqtt` block.
+
+Both daemons have the driver in the `level2` array of the `drivers` object in their JSON configuration file, with the same settings. The tcpip daemon's file is usually */etc/vscp/vscpd.json* and the mqtt daemon's */etc/vscp/mqttvscpd.json*.
+
+vscp-tcpip-daemon:
+
+```json
+"drivers": {
+  "level2": [
+    {
+      "enable": true,
+      "name": "energy-p1",
+      "path-driver": "/var/lib/vscp/drivers/level2/libvscpl2drv-energy-p1.so",
+      "path-config": "/etc/vscp/energyp1.json",
+      "guid": "FF:FF:FF:FF:FF:FF:FF:F5:E1:00:00:00:00:00:00:00"
+    }
+  ]
+}
 ```
-> <level2driver enable="true">
-```
 
-section on the following format
+vscp-mqtt-daemon. The entry is the same, plus an `mqtt` block for the driver's own connection to the broker. The block has the same format as the daemon's own `mqtt` block. Here the events are published as JSON on `vscp/{{guid}}/{{class}}/{{type}}`:
 
-```xml
-<!-- Level II TCP/IP Server -->
-<driver enable="true"
-  name="vscp-tcpip-srv"
-  path-driver="/usr/lib/vscp/drivers/level2/vscpl2drv-energy-p1.so"
-  path-config="/etc/vscp/vscpl2drv-energy-p1.conf"
-  guid="FF:FF:FF:FF:FF:FF:FF:FC:88:99:AA:BB:CC:DD:EE:FF"
-</driver>
+```json
+"drivers": {
+  "level2": [
+    {
+      "enable": true,
+      "name": "energy-p1",
+      "path-driver": "/var/lib/vscp/drivers/level2/libvscpl2drv-energy-p1.so",
+      "path-config": "/etc/vscp/energyp1.json",
+      "guid": "FF:FF:FF:FF:FF:FF:FF:F5:E1:00:00:00:00:00:00:00",
+      "mqtt": {
+        "host": "localhost",
+        "port": 1883,
+        "user": "",
+        "password": "",
+        "clientid": "",
+        "publish-format": "json",
+        "bjsonmeasurementblock": true,
+        "subscribe": [],
+        "publish": [
+          { "topic": "vscp/{{guid}}/{{class}}/{{type}}", "qos": 0, "retain": false, "format": "json" }
+        ]
+      }
+    }
+  ]
+}
 ```
 
 #### enable
-Set enable to "true" if the driver should be loaded.
+Set to true to load the driver.
 
 #### name
-This is the name of the driver. Used when referring to it in different interfaces.
+The name of the driver, used in log messages and by the daemon's interfaces.
 
-#### path
-This is the path to the driver. If you install from a Debian package this will be */usr/bin/vscpl2drv-energy-p1.so* and if you build and install the driver yourself it will be */usr/local/bin/vscpl2drv-energy-p1.so* or a custom location if you configured that.
+#### path-driver
+Path to the driver library. The packages install it in */var/lib/vscp/drivers/level2/*.
+
+#### path-config
+Path to the driver's own configuration file, described below.
 
 #### guid
-All level II drivers must have a unique GUID. There is many ways to obtain this GUID, Read more [here](https://grodansparadis.gitbooks.io/the-vscp-specification/vscp_globally_unique_identifiers.html).
+All level II drivers must have a unique GUID. The two least significant bytes should be zero. The driver puts the `guid-lsb` of each measurement item in the least significant byte. Read more about GUIDs [here](https://grodansparadis.github.io/vscp-doc-spec/#/./vscp_globally_unique_identifiers).
+
+#### The same driver in both daemons
+
+The driver library is self-contained. It exports only the VSCP Level II driver API (`VSCPOpen`, `VSCPClose`, `VSCPWrite`, `VSCPRead`, `VSCPGetVersion` and `VSCPGetVendorString`). Its own logging (spdlog), JSON and VSCP helper code is never mixed with the copies in the daemon that loads it. So:
+
+- The driver's logging settings (the `logging` block below) never change the daemon's logging, and the daemon's settings never change the driver's.
+- The same build of the driver can be used with either daemon, whichever versions of spdlog and the VSCP helpers each daemon was built with.
+- Errors inside the driver are logged and reported to the daemon as a failed open, read or write. They never stop the daemon.
+
+More than one meter can be read from one daemon by adding the driver once for each meter, each with its own `name`, `guid` and configuration file. All the driver instances in one daemon share one log. It uses the `logging` settings of the instance that was opened last.
 
 ### vscpl2drv-energy-p1 driver config
 
