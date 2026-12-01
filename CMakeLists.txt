@@ -178,7 +178,13 @@ IF(EXISTS "${CMAKE_ROOT}/Modules/CPack.cmake")
   SET(CPACK_NSIS_URL_INFO_ABOUT ${APP_URL})
 
   IF(NOT DEFINED WIN32)
-  SET(CPACK_DEBIAN_PACKAGE_DEPENDS " libexpat-dev, libssl-dev ")
+  # The runtime libraries the driver is linked with. A native build lets
+  # dpkg-shlibdeps work them out; a cross build (Raspberry Pi) names them
+  if(CMAKE_CROSSCOMPILING)
+    SET(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6, libstdc++6, libssl3, libexpat1")
+  else()
+    SET(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+  endif()
   SET(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
   SET(CPACK_DEBIAN_PACKAGE_SECTION "network")
 #   IF(NOT DEFINED CPACK_DEBIAN_PACKAGE_ARCHITECTURE)

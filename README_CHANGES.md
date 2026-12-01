@@ -7,9 +7,10 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
-## v26.12.0 - 2026-12-01
+## v26.12.1 - 2026-12-01
 
 - Build against vscp v26.12.1.3 (was d75d4f5c6)
+- The Linux packages are built on Ubuntu 22.04, so they install and load on Debian 12 and Ubuntu 22.04/24.04 (built on ubuntu-latest the driver needed glibc 2.42), and the .deb depends on the runtime libraries the driver needs (it depended on libexpat-dev and libssl-dev)
 - The same driver works in vscp-tcpip-daemon and vscp-mqtt-daemon. The library exports only the driver API and keeps its spdlog, fmt, json and VSCP helper code private. Before, it shared these with vscp-mqtt-daemon, and its logger setup stopped that daemon ("logger with name 'logger' already exists")
 - More than one instance of the driver can run in one daemon. The logging is set up once per process and shut down with the last instance, before the daemon unloads the library
 - No exception leaves the driver API; an error in VSCPOpen is reported as a failed open
