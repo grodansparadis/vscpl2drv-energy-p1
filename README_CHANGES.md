@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- Build against vscp master 6161b4765 (Comm::isOpen() fix)
+
 ## v26.12.1 - 2026-12-01
 
 - Build against vscp v26.12.1.3 (was d75d4f5c6)
