@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.5 - 2026-12-17
+
 - Build against vscp master dedd2a08b (was 6161b4765): Comm::isOpen() fix, serial port opened with O_NOCTTY, newer class and type definitions, the MQTT client flag fix
 
 ## v26.12.1 - 2026-12-01
