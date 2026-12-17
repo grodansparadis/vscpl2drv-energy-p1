@@ -33,7 +33,7 @@ The package installs:
 | `/usr/share/vscpl2drv-energy-p1/energyp1.json` | A sample configuration, made for the meters of the Swedish grid company Ellevio |
 | `/usr/share/man/man1/vscpl2drv-energy-p1.1` | The man page |
 
-Packages before 26.12.6 put the sample configuration and the man page under `/usr/local/share`.
+Packages before 26.12.7 put the sample configuration and the man page under `/usr/local/share`.
 
 Then:
 
