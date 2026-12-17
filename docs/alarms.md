@@ -1,13 +1,11 @@
 # Alarms
 
-**Warning:** alarms do not work as described in the design below in the current driver (26.12). See [How alarms work now](#how-alarms-work-now) before you use them.
+An alarm watches the last value of a [measurement item](./items.md), by the item's `store` name, and sends an alarm event when a condition on the value is true:
 
-An alarm watches the last value of a [measurement item](./items.md), by the item's `store` name, and sends an alarm event when the value passes a limit:
+* an **on** alarm sends [CLASS1.ALARM, Alarm occurred](https://grodansparadis.github.io/vscp-doc-spec/#/./class1.alarm?id=type2) (type 2);
+* an **off** alarm sends [CLASS1.ALARM, Alarm reset](https://grodansparadis.github.io/vscp-doc-spec/#/./class1.alarm?id=type13) (type 13).
 
-* an **on** alarm sends [CLASS1.ALARM, Alarm occurred](https://grodansparadis.github.io/vscp-doc-spec/#/./class1.alarm?id=type2) (type 2) when its condition is true;
-* an **off** alarm sends [CLASS1.ALARM, Alarm reset](https://grodansparadis.github.io/vscp-doc-spec/#/./class1.alarm?id=type13) (type 13) when its condition is true.
-
-The event has the GUID of the item (the driver's GUID with the item's `guid-lsb`) and three data bytes: the alarm byte, the zone and the subzone.
+The event has the GUID of the item (the driver's GUID with the item's `guid-lsb`) and three data bytes: the alarm byte, the zone and the subzone of the alarm.
 
 ```json
 "alarms": [
@@ -20,6 +18,15 @@ The event has the GUID of the item (the driver's GUID with the item's `guid-lsb`
     "alarm-byte": 1,
     "zone": 1,
     "subzone": 0
+  },
+  {
+    "type": "off",
+    "variable": "current_l1",
+    "op": "<",
+    "value": 15.0,
+    "alarm-byte": 1,
+    "zone": 1,
+    "subzone": 0
   }
 ]
 ```
@@ -28,29 +35,33 @@ The event has the GUID of the item (the driver's GUID with the item's `guid-lsb`
 | --- | --- | --- |
 | `type` | | `on` or `off`. |
 | `variable` | | The `store` name of an item. |
-| `op` | `>` | `>` or `<`. Other operators are not read and leave `>`. |
+| `op` | | `>`, `<`, `>=`, `<=`, `==` or `!=`. The condition is *value op limit*: `">"` is true when the value is above the limit. An alarm with another operator is ignored, and the driver logs an error. |
 | `value` | | The limit. Compared with the value after the item's `factor`. |
-| `one-shot` | `false` | `true` sends the alarm once; `false` sends it for every telegram while the condition holds. |
+| `one-shot` | `false` | See below. |
 | `alarm-byte` | 0 | Data byte 0 of the alarm event. |
 | `zone`, `subzone` | 0 | Data bytes 1 and 2 of the alarm event. |
 
-Each variable can have one on alarm and one off alarm. The configuration must have one `alarms` list; if the key is there twice, only the last list is used.
+Each variable can have one on alarm and one off alarm; a second one of the same type is ignored with a warning.
 
-## How alarms work now
+## An on and an off alarm for the same variable
 
-The current driver has these problems:
+They work as a pair, with the off condition as the end of the alarm. Above, the alarm starts when the current on L1 goes above 16 A, and is reset when it goes below 15 A; the gap between the limits keeps a value that hovers around one limit from switching the alarm on and off.
 
-* **The comparison is the wrong way round.** An alarm with `">"` fires when the value is *below* the limit, and one with `"<"` when it is *above*. The example above sends its alarm while the current on L1 is below 16 A.
-* **An off alarm is dropped when the same variable has an on alarm.** The driver logs "Doublet of OFF alarms detected" and keeps only the on alarm, so an on/off pair for one variable does not work.
-* **An off alarm with `"<"` sends Alarm occurred** (type 2), not Alarm reset.
-* **`one-shot` only works with `">"`**, and a one-shot alarm is never re-armed: after it is sent once, it is not sent again until the daemon restarts.
+* While the on condition is true, Alarm occurred is sent for every telegram, or with `one-shot` only once.
+* When the off condition becomes true after an alarm, Alarm reset is sent once, and the alarm can start again.
 
-Until these are fixed, an alarm can be used like this: one on alarm per variable, with the operator swapped. To get an alarm while the current on L1 is above 16 A:
+## An alarm alone
 
-```json
-{ "type": "on", "variable": "current_l1", "op": "<", "value": 16.0, "alarm-byte": 1, "zone": 1, "subzone": 0 }
-```
+* **on** alone: Alarm occurred is sent while the condition is true, for every telegram. With `one-shot` it is sent once, and again only after the condition has been false.
+* **off** alone: the same, with Alarm reset.
 
-It is sent for every telegram while the current is above the limit (`one-shot` has no effect with `"<"`).
+## Example
+
+The values on L1 in six telegrams, with the pair above:
+
+| Telegram | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Current L1 (A) | 10 | 17 | 18 | 16.5 | 14 | 17 |
+| Sent | | Alarm occurred | | | Alarm reset | Alarm occurred |
 
 [filename](./bottom-copyright.md ':include')

@@ -88,15 +88,28 @@ public:
   void addUnit(const std::string &p1unit, uint8_t vscp_unit) { m_map_unit[p1unit] = vscp_unit; };
 
   /*!
-    Get measurement value
-    @param line Meter reding line
-    @return Measurement value as a double
+    Split a meter reading line into its value and unit. They are in the
+    last "(...)" group of the line, as "(value*unit)" or "(value)", so
+    lines with a time stamp before the value, such as
+    "0-1:24.2.1(101209112500W)(12785.123*m3)", work too.
+    @param line Meter reading line
+    @param strValue Set to the value text
+    @param strUnit Set to the unit text, empty if the line has none
+    @return true if the line has a "(...)" group
   */
-  double getValue(const std::string &line) { return (m_factor * std::stod(line.substr(10 + 1))); };
+  static bool splitLine(const std::string &line, std::string &strValue, std::string &strUnit);
+
+  /*!
+    Get measurement value, multiplied by the factor
+    @param line Meter reading line
+    @param value Set to the value
+    @return true on success, false if the line has no numeric value
+  */
+  bool getValue(const std::string &line, double &value);
 
   /*!
     Get VSCP numerical unit code from textual unit
-    @param line Meter reding line
+    @param line Meter reading line
     @return Unit as integer. -1 if not found
   */
   int getUnit(const std::string &line);

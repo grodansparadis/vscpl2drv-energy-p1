@@ -32,6 +32,7 @@
 
 #include <atomic>
 #include <list>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -166,6 +167,38 @@ class CEnergyP1
         @return true on success, false on failure
     */
     bool eventExToReceiveQueue(vscpEventEx& ex);
+
+    /*!
+      Put an event in the receive queue (to the daemon)
+      @param ex Event to send
+      @return true on success
+    */
+    bool queueEventEx(vscpEventEx &ex);
+
+    /*!
+      Build and send the measurement event of an item
+      @param pItem The item
+      @param value The value (factor applied)
+      @param unit VSCP unit code
+      @return true on success
+    */
+    bool sendMeasurement(CP1Item *pItem, double value, uint8_t unit);
+
+    /*!
+      Send a CLASS1.ALARM event for an alarm
+      @param pItem The item the alarm watches (gives the GUID)
+      @param pAlarm The alarm (alarm byte, zone, subzone)
+      @param vscp_type VSCP_TYPE_ALARM_ALARM or VSCP_TYPE_ALARM_RESET
+      @return true on success
+    */
+    bool sendAlarm(CP1Item *pItem, CAlarm *pAlarm, uint16_t vscp_type);
+
+    /*!
+      Check the alarms of an item's variable against a new value
+      @param pItem The item
+      @param value The new value
+    */
+    void checkAlarms(CP1Item *pItem, double value);
 
     /*!
       Add event to send queue
@@ -319,6 +352,11 @@ class CEnergyP1
       Map with last measurement value
     */
    std::map<std::string, double> m_lastValue;
+
+   /*!
+     Items whose unit was not found in "units" (warned once each)
+   */
+   std::set<std::string> m_unitWarned;
 
    /*!
       Map with set alarm definitions

@@ -122,16 +122,60 @@ bool CP1Item::initItem(const std::string& token,
 // getUnit
 //
 
+bool CP1Item::splitLine(const std::string &line, std::string &strValue, std::string &strUnit)
+{
+  size_t open = line.rfind('(');
+  if (std::string::npos == open) {
+    return false;
+  }
+  size_t close = line.find(')', open);
+  std::string group = line.substr(open + 1, (std::string::npos == close) ? std::string::npos : close - open - 1);
+  size_t star = group.find('*');
+  if (std::string::npos == star) {
+    strValue = group;
+    strUnit.clear();
+  }
+  else {
+    strValue = group.substr(0, star);
+    strUnit  = group.substr(star + 1);
+  }
+  return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// getValue
+//
+
+bool CP1Item::getValue(const std::string &line, double &value)
+{
+  std::string strValue, strUnit;
+  if (!splitLine(line, strValue, strUnit)) {
+    return false;
+  }
+  try {
+    size_t used = 0;
+    double v    = std::stod(strValue, &used);
+    if (0 == used) {
+      return false;
+    }
+    value = m_factor * v;
+  }
+  catch (...) {
+    return false;
+  }
+  return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// getUnit
+//
+
 int CP1Item::getUnit(const std::string& line)
 {
-  size_t pos1_unit = line.find("*");
-  size_t pos2_unit = line.find(")");
-  int diff = pos2_unit - pos1_unit - 1;
-
-  for (auto const& x : m_map_unit) {
-    if (x.first == line.substr(pos1_unit + 1, diff)) {
-      return x.second;
-    }
+  std::string strValue, strUnit;
+  if (!splitLine(line, strValue, strUnit)) {
+    return -1;
   }
-  return -1;
+  auto it = m_map_unit.find(strUnit);
+  return (m_map_unit.end() == it) ? -1 : it->second;
 }

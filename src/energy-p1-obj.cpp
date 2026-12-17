@@ -957,6 +957,32 @@ CEnergyP1::doLoadConfig(std::string &path, bool configureLogging)
         }
       }
 
+      // Level I coding (class 10): "string" (default) or "float"
+      if (it.contains("coding") && it["coding"].is_string()) {
+        std::string coding = it["coding"].get<std::string>();
+        vscp_makeLower(coding);
+        if ("float" == coding) {
+          pItem->setLevel1Coding(VSCP_DATACODING_SINGLE);
+        }
+        else if ("string" == coding) {
+          pItem->setLevel1Coding(VSCP_DATACODING_STRING);
+        }
+        else {
+          spdlog::warn("ReadConfig: Unknown 'coding' '{}' for {}; \"string\" is used.", coding, pItem->getToken());
+        }
+      }
+
+      // The classes the driver can send
+      if ((VSCP_CLASS1_MEASUREMENT != pItem->getVscpClass()) &&
+          (VSCP_CLASS2_MEASUREMENT_STR != pItem->getVscpClass()) &&
+          (VSCP_CLASS2_MEASUREMENT_FLOAT != pItem->getVscpClass())) {
+        spdlog::error("ReadConfig: 'vscp-class' {} of {} is not supported (use 10, 1040 or 1060). The item is ignored.",
+                      pItem->getVscpClass(),
+                      pItem->getToken());
+        delete pItem;
+        continue;
+      }
+
       m_listItems.push_back(pItem);
 
     } // iterator items
@@ -1012,7 +1038,11 @@ CEnergyP1::doLoadConfig(std::string &path, bool configureLogging)
         // Operation
         if (it.contains("op") && it["op"].is_string()) {
           try {
-            pAlarm->setOperation(it["op"].get<std::string>());
+            if (!pAlarm->setOperation(it["op"].get<std::string>())) {
+              spdlog::error("ReadConfig: Invalid 'op' '{}' in alarm. Use >, <, >=, <=, == or !=. The alarm is ignored.",
+                            it["op"].get<std::string>());
+              strType = "invalid-op";
+            }
             spdlog::debug("doLoadConfig: 'op' {}", it["op"].get<std::string>());
           }
           catch (const std::exception &ex) {
@@ -1123,7 +1153,7 @@ CEnergyP1::doLoadConfig(std::string &path, bool configureLogging)
           }
         }
         else if ("off" == strType) {
-          if (nullptr == m_mapAlarmOn[pAlarm->getVariable()]) {
+          if (nullptr == m_mapAlarmOff[pAlarm->getVariable()]) {
             m_mapAlarmOff[pAlarm->getVariable()] = pAlarm;
             spdlog::debug("doLoadConfig: 'OFF'");
           }
@@ -1134,7 +1164,9 @@ CEnergyP1::doLoadConfig(std::string &path, bool configureLogging)
           }
         }
         else {
-          spdlog::error("ReadConfig: Invalid type = {0} for alarm [{1}].", strType, pAlarm->getVariable());
+          if ("invalid-op" != strType) {
+            spdlog::error("ReadConfig: Invalid type = {0} for alarm [{1}].", strType, pAlarm->getVariable());
+          }
           delete pAlarm;
           pAlarm = nullptr;
         }
@@ -1782,20 +1814,24 @@ CEnergyP1::doWork(std::string &strbuf)
 
     if (exstr.rfind(pItem->getToken(), 0) == 0) {
 
-      // Initialize new event
-      vscpEventEx ex = { 0 };
-      ex.head        = VSCP_HEADER16_GUID_TYPE_STANDARD | VSCP_PRIORITY_NORMAL | VSCP_HEADER16_DUMB;
-      double value   = pItem->getValue(strbuf);
-
-      spdlog::trace("MATCH! - Found token={0} value={1} unit={2} - {3}",
-                    pItem->getToken(),
-                    pItem->getValue(strbuf),
-                    pItem->getUnit(strbuf),
-                    strbuf);
-
-      if (m_bDebug) {
-        ;
+      double value = 0;
+      if (!pItem->getValue(strbuf, value)) {
+        spdlog::warn("No numeric value in line '{}' (token {}).", strbuf, pItem->getToken());
+        continue;
       }
+
+      int unit = pItem->getUnit(strbuf);
+      if (unit < 0) {
+        // Warn once per item, then use the default unit
+        if (m_unitWarned.insert(pItem->getStorageName() + "/" + pItem->getToken()).second) {
+          spdlog::warn("The unit of line '{}' is not in the \"units\" of item {}. Unit 0 is used.",
+                       strbuf,
+                       pItem->getToken());
+        }
+        unit = 0;
+      }
+
+      spdlog::trace("MATCH! - Found token={0} value={1} unit={2} - {3}", pItem->getToken(), value, unit, strbuf);
 
       // Save measurement value
       m_lastValue[pItem->getStorageName()] = value;
@@ -1803,311 +1839,200 @@ CEnergyP1::doWork(std::string &strbuf)
         m_workerMeasurements.push_back({ m_workerFrameCount, pItem->getStorageName(), value });
       }
 
-      switch (pItem->getVscpClass()) {
+      sendMeasurement(pItem, value, static_cast<uint8_t>(unit));
+      checkAlarms(pItem, value);
 
-        case VSCP_CLASS1_MEASUREMENT: {
-
-          switch (pItem->getLevel1Coding()) {
-
-            case VSCP_DATACODING_STRING: {
-              if (!vscp_makeStringMeasurementEventEx(&ex,
-                                                     (float) value,
-                                                     pItem->getSensorIndex(),
-                                                     pItem->getUnit(strbuf))) {
-                break;
-              }
-            } break;
-
-            case VSCP_DATACODING_INTEGER: {
-              uint64_t val64 = value;
-              if (!vscp_convertIntegerToNormalizedEventData(ex.data,
-                                                            &ex.sizeData,
-                                                            val64,
-                                                            pItem->getUnit(strbuf),
-                                                            pItem->getSensorIndex())) {
-                break;
-              }
-            } break;
-
-            case VSCP_DATACODING_NORMALIZED: {
-              uint64_t val64 = value;
-              if (!vscp_convertIntegerToNormalizedEventData(ex.data,
-                                                            &ex.sizeData,
-                                                            val64,
-                                                            pItem->getUnit(strbuf),
-                                                            pItem->getSensorIndex())) {
-                break;
-              }
-            } break;
-
-            case VSCP_DATACODING_SINGLE:
-              if (!vscp_makeFloatMeasurementEventEx(&ex,
-                                                    (float) value,
-                                                    pItem->getSensorIndex(),
-                                                    pItem->getUnit(strbuf))) {
-                break;
-              }
-              break;
-
-            case VSCP_DATACODING_DOUBLE:
-              break;
-          }
-
-        } break;
-
-        case VSCP_CLASS1_MEASUREMENT64: {
-          if (!vscp_makeFloatMeasurementEventEx(&ex, (float) value, pItem->getSensorIndex(), pItem->getUnit(strbuf))) {
-            break;
-          }
-        } break;
-
-        case VSCP_CLASS1_MEASUREZONE: {
-        } break;
-
-        case VSCP_CLASS1_MEASUREMENT32: {
-        } break;
-
-        case VSCP_CLASS1_SETVALUEZONE: {
-        } break;
-
-        case VSCP_CLASS2_MEASUREMENT_STR: {
-
-          if (vscp_makeLevel2StringMeasurementEventEx(&ex,
-                                                      pItem->getVscpType(),
-                                                      value,
-                                                      pItem->getUnit(strbuf),
-                                                      pItem->getSensorIndex(),
-                                                      pItem->getZone(),
-                                                      pItem->getSubZone())) {
-
-            ex.timestamp = vscp_makeTimeStamp();
-            vscp_setEventExDateTimeBlockToNow(&ex);
-            ex.vscp_class = pItem->getVscpClass();
-            ex.vscp_type  = pItem->getVscpType();
-            m_guid.writeGUID(ex.GUID);
-            ex.GUID[15] = pItem->getGuidLsb();
-
-            vscpEvent *pEvent = new vscpEvent;
-            if (nullptr != pEvent) {
-              pEvent->pdata    = nullptr;
-              pEvent->sizeData = 0;
-              vscp_convertEventExToEvent(pEvent, &ex);
-              if (!addEvent2ReceiveQueue(pEvent)) {
-                spdlog::error("Failed to add event to receive queue.");
-              }
-              else {
-                spdlog::debug("Event added to receive queue class={0} type={1}", ex.vscp_class, ex.vscp_type);
-              }
-            }
-            else {
-              spdlog::error("Failed to allocate memory for event.");
-            }
-          }
-          else {
-            spdlog::error("Failed to build level II string measurement event.");
-          }
-        } break;
-
-        case VSCP_CLASS2_MEASUREMENT_FLOAT: {
-
-          if (!vscp_makeLevel2FloatMeasurementEventEx(&ex,
-                                                      pItem->getVscpType(),
-                                                      value,
-                                                      pItem->getUnit(strbuf),
-                                                      pItem->getSensorIndex(),
-                                                      pItem->getZone(),
-                                                      pItem->getSubZone())) {
-
-            ex.timestamp = vscp_makeTimeStamp();
-            vscp_setEventExDateTimeBlockToNow(&ex);
-            ex.vscp_class = pItem->getVscpClass();
-            ex.vscp_type  = pItem->getVscpType();
-            m_guid.writeGUID(ex.GUID);
-            ex.GUID[15] = pItem->getGuidLsb();
-
-            vscpEvent *pEvent = new vscpEvent;
-            if (nullptr != pEvent) {
-              pEvent->pdata    = nullptr;
-              pEvent->sizeData = 0;
-              vscp_convertEventExToEvent(pEvent, &ex);
-              if (!addEvent2ReceiveQueue(pEvent)) {
-                spdlog::error("Failed to add event to receive queue.");
-              }
-              else {
-                spdlog::debug("Event added to receive queue class={0} type={1}", ex.vscp_class, ex.vscp_type);
-              }
-            }
-            else {
-              spdlog::error("Failed to allocate memory for event.");
-            }
-          }
-          else {
-            spdlog::error("Failed to build level II string measurement event.");
-          }
-        } break;
-      }
-
-      // Check Alarm ON
-      CAlarm *pAlarm;
-      if (nullptr != (pAlarm = m_mapAlarmOn[pItem->getStorageName()])) {
-
-        if (alarm_op::gt == pAlarm->getOp()) {
-          if ((pAlarm->getValue() > value) && !(pAlarm->isSent() && pAlarm->isOneShot())) {
-
-            // Send alarm
-            vscpEventEx ex;
-            ex.head      = VSCP_HEADER16_GUID_TYPE_STANDARD | VSCP_PRIORITY_NORMAL | VSCP_HEADER16_DUMB;
-            ex.timestamp = vscp_makeTimeStamp();
-            vscp_setEventExDateTimeBlockToNow(&ex);
-            ex.vscp_class = VSCP_CLASS1_ALARM;
-            ex.vscp_type  = VSCP_TYPE_ALARM_ALARM;
-            m_guid.writeGUID(ex.GUID);
-            ex.GUID[15] = pItem->getGuidLsb();
-            ex.sizeData = 3;
-            ex.data[0]  = pAlarm->getAlarmByte();
-            ex.data[1]  = pAlarm->getZone();
-            ex.data[2]  = pAlarm->getSubZone();
-
-            vscpEvent *pEvent = new vscpEvent;
-            if (nullptr != pEvent) {
-              pEvent->pdata    = nullptr;
-              pEvent->sizeData = 0;
-              vscp_convertEventExToEvent(pEvent, &ex);
-              if (!addEvent2ReceiveQueue(pEvent)) {
-                spdlog::error("AlarmOn: Failed to add event to receive queue.");
-              }
-              else {
-                spdlog::debug("Sent ON alarm [{}]", pAlarm->getVariable());
-                pAlarm->setSentFlag();
-              }
-            }
-            else {
-              spdlog::error("AlarmOn: Failed to allocate memory for event.");
-            }
-          }
-        }
-        else if (alarm_op::lt == pAlarm->getOp()) {
-
-          if (pAlarm->getValue() < value) {
-
-            // send alarm
-            vscpEventEx ex;
-            ex.head      = VSCP_HEADER16_GUID_TYPE_STANDARD | VSCP_PRIORITY_NORMAL | VSCP_HEADER16_DUMB;
-            ex.timestamp = vscp_makeTimeStamp();
-            vscp_setEventExDateTimeBlockToNow(&ex);
-            ex.vscp_class = VSCP_CLASS1_ALARM;
-            ex.vscp_type  = VSCP_TYPE_ALARM_ALARM;
-            m_guid.writeGUID(ex.GUID);
-            ex.GUID[15] = pItem->getGuidLsb();
-            ex.sizeData = 3;
-            ex.data[0]  = pAlarm->getAlarmByte();
-            ex.data[1]  = pAlarm->getZone();
-            ex.data[2]  = pAlarm->getSubZone();
-
-            vscpEvent *pEvent = new vscpEvent;
-            if (nullptr != pEvent) {
-              pEvent->pdata    = nullptr;
-              pEvent->sizeData = 0;
-              vscp_convertEventExToEvent(pEvent, &ex);
-              if (!addEvent2ReceiveQueue(pEvent)) {
-                spdlog::error("AlarmOff: Failed to add event to receive queue.");
-              }
-              else {
-                spdlog::debug("Sent OFF alarm [{}]", pAlarm->getVariable());
-                pAlarm->setSentFlag();
-                // Reset Possible OFF flag
-              }
-            }
-            else {
-              spdlog::error("AlarmOn: Failed to allocate memory for event.");
-            }
-          }
-        }
-      }
-
-      // Check Alarm OFF
-      if (nullptr != (pAlarm = m_mapAlarmOff[pItem->getStorageName()])) {
-
-        if (alarm_op::gt == pAlarm->getOp()) {
-
-          if ((pAlarm->getValue() > value) && !(pAlarm->isSent() && pAlarm->isOneShot())) {
-
-            // Send alarm
-            vscpEventEx ex;
-            ex.head      = VSCP_HEADER16_GUID_TYPE_STANDARD | VSCP_PRIORITY_NORMAL | VSCP_HEADER16_DUMB;
-            ex.timestamp = vscp_makeTimeStamp();
-            vscp_setEventExDateTimeBlockToNow(&ex);
-            ex.vscp_class = VSCP_CLASS1_ALARM;
-            ex.vscp_type  = VSCP_TYPE_ALARM_RESET;
-            // memcpy(ex.GUID, pObj->m_guid.m_id, 16);
-            m_guid.writeGUID(ex.GUID);
-            ex.GUID[15] = pItem->getGuidLsb();
-            ex.sizeData = 3;
-            ex.data[0]  = pAlarm->getAlarmByte();
-            ex.data[1]  = pAlarm->getZone();
-            ex.data[2]  = pAlarm->getSubZone();
-
-            vscpEvent *pEvent = new vscpEvent;
-            if (nullptr != pEvent) {
-              pEvent->pdata    = nullptr;
-              pEvent->sizeData = 0;
-              vscp_convertEventExToEvent(pEvent, &ex);
-              if (!addEvent2ReceiveQueue(pEvent)) {
-                spdlog::error("AlarmOn: Failed to add event to receive queue.");
-              }
-              else {
-                spdlog::debug("Sent ON alarm [{}]", pAlarm->getVariable());
-                pAlarm->setSentFlag();
-              }
-            }
-            else {
-              spdlog::error("AlarmOn: Failed to allocate memory for event.");
-            }
-          }
-        }
-        else if (alarm_op::lt == pAlarm->getOp()) {
-
-          if (pAlarm->getValue() < value) {
-
-            // send alarm
-            vscpEventEx ex;
-            ex.head      = VSCP_HEADER16_GUID_TYPE_STANDARD | VSCP_PRIORITY_NORMAL | VSCP_HEADER16_DUMB;
-            ex.timestamp = vscp_makeTimeStamp();
-            vscp_setEventExDateTimeBlockToNow(&ex);
-            ex.vscp_class = VSCP_CLASS1_ALARM;
-            ex.vscp_type  = VSCP_TYPE_ALARM_ALARM;
-            // memcpy(ex.GUID, pObj->m_guid.m_id, 16);
-            m_guid.writeGUID(ex.GUID);
-            ex.GUID[15] = pItem->getGuidLsb();
-            ex.sizeData = 3;
-            ex.data[0]  = pAlarm->getAlarmByte();
-            ex.data[1]  = pAlarm->getZone();
-            ex.data[2]  = pAlarm->getSubZone();
-
-            vscpEvent *pEvent = new vscpEvent;
-            if (nullptr != pEvent) {
-              pEvent->pdata    = nullptr;
-              pEvent->sizeData = 0;
-              vscp_convertEventExToEvent(pEvent, &ex);
-              if (!addEvent2ReceiveQueue(pEvent)) {
-                spdlog::error("AlarmOff: Failed to add event to receive queue.");
-              }
-              else {
-                spdlog::debug("Sent OFF alarm [{}]", pAlarm->getVariable());
-                pAlarm->setSentFlag();
-                // Reset Possible ON flag
-              }
-            }
-            else {
-              spdlog::error("AlarmOn: Failed to allocate memory for event.");
-            }
-          }
-        }
-      }
     } // if match
   } // Iterate
 
   return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// queueEventEx
+//
+
+bool
+CEnergyP1::queueEventEx(vscpEventEx &ex)
+{
+  vscpEvent *pEvent = new vscpEvent;
+  pEvent->pdata     = nullptr;
+  pEvent->sizeData  = 0;
+  if (!vscp_convertEventExToEvent(pEvent, &ex)) {
+    spdlog::error("Failed to convert event class={0} type={1}.", ex.vscp_class, ex.vscp_type);
+    vscp_deleteEvent(pEvent);
+    return false;
+  }
+  if (!addEvent2ReceiveQueue(pEvent)) {
+    spdlog::error("Failed to add event to receive queue.");
+    vscp_deleteEvent(pEvent);
+    return false;
+  }
+  spdlog::debug("Event added to receive queue class={0} type={1}", ex.vscp_class, ex.vscp_type);
+  return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// sendMeasurement
+//
+
+bool
+CEnergyP1::sendMeasurement(CP1Item *pItem, double value, uint8_t unit)
+{
+  vscpEventEx ex;
+  memset(&ex, 0, sizeof(ex));
+  ex.head       = VSCP_HEADER16_GUID_TYPE_STANDARD | VSCP_PRIORITY_NORMAL | VSCP_HEADER16_DUMB;
+  ex.vscp_class = pItem->getVscpClass();
+  ex.vscp_type  = pItem->getVscpType();
+
+  bool rv = false;
+  switch (pItem->getVscpClass()) {
+
+    case VSCP_CLASS1_MEASUREMENT:
+      if (VSCP_DATACODING_SINGLE == pItem->getLevel1Coding()) {
+        rv = vscp_makeFloatMeasurementEventEx(&ex, (float) value, unit, pItem->getSensorIndex());
+      }
+      else {
+        rv = vscp_makeStringMeasurementEventEx(&ex, value, unit, pItem->getSensorIndex());
+      }
+      break;
+
+    case VSCP_CLASS2_MEASUREMENT_STR:
+      rv = vscp_makeLevel2StringMeasurementEventEx(&ex,
+                                                   pItem->getVscpType(),
+                                                   value,
+                                                   unit,
+                                                   pItem->getSensorIndex(),
+                                                   pItem->getZone(),
+                                                   pItem->getSubZone());
+      break;
+
+    case VSCP_CLASS2_MEASUREMENT_FLOAT:
+      rv = vscp_makeLevel2FloatMeasurementEventEx(&ex,
+                                                  pItem->getVscpType(),
+                                                  value,
+                                                  unit,
+                                                  pItem->getSensorIndex(),
+                                                  pItem->getZone(),
+                                                  pItem->getSubZone());
+      break;
+
+    default:
+      // Refused when the configuration is read
+      return false;
+  }
+
+  if (!rv) {
+    spdlog::error("Failed to build measurement event class={0} type={1} for {2}.",
+                  pItem->getVscpClass(),
+                  pItem->getVscpType(),
+                  pItem->getToken());
+    return false;
+  }
+
+  ex.vscp_class = pItem->getVscpClass();
+  ex.vscp_type  = pItem->getVscpType();
+  ex.timestamp  = vscp_makeTimeStamp();
+  vscp_setEventExDateTimeBlockToNow(&ex);
+  m_guid.writeGUID(ex.GUID);
+  ex.GUID[15] = pItem->getGuidLsb();
+
+  return queueEventEx(ex);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// sendAlarm
+//
+
+bool
+CEnergyP1::sendAlarm(CP1Item *pItem, CAlarm *pAlarm, uint16_t vscp_type)
+{
+  vscpEventEx ex;
+  memset(&ex, 0, sizeof(ex));
+  ex.head      = VSCP_HEADER16_GUID_TYPE_STANDARD | VSCP_PRIORITY_NORMAL | VSCP_HEADER16_DUMB;
+  ex.timestamp = vscp_makeTimeStamp();
+  vscp_setEventExDateTimeBlockToNow(&ex);
+  ex.vscp_class = VSCP_CLASS1_ALARM;
+  ex.vscp_type  = vscp_type;
+  m_guid.writeGUID(ex.GUID);
+  ex.GUID[15] = pItem->getGuidLsb();
+  ex.sizeData = 3;
+  ex.data[0]  = pAlarm->getAlarmByte();
+  ex.data[1]  = pAlarm->getZone();
+  ex.data[2]  = pAlarm->getSubZone();
+
+  if (!queueEventEx(ex)) {
+    return false;
+  }
+  spdlog::debug("Sent {} alarm [{}]", (VSCP_TYPE_ALARM_ALARM == vscp_type) ? "ON" : "OFF", pAlarm->getVariable());
+  return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// checkAlarms
+//
+// An "on" alarm sends CLASS1.ALARM, Alarm occurred while its condition is
+// true: every telegram, or once if it is one-shot.
+//
+// Without an "off" alarm for the same variable, a one-shot "on" alarm is
+// armed again when its condition is no longer true.
+//
+// With an "off" alarm for the same variable the two work as a pair: the
+// alarm is active from the "on" alarm until the "off" condition is true,
+// which sends CLASS1.ALARM, Alarm reset once. A one-shot "on" alarm is
+// sent once per activation.
+//
+// An "off" alarm alone sends Alarm reset while its condition is true:
+// every telegram, or once (armed again when the condition is no longer
+// true) if it is one-shot.
+//
+
+void
+CEnergyP1::checkAlarms(CP1Item *pItem, double value)
+{
+  const std::string var = pItem->getStorageName();
+  if (var.empty()) {
+    return;
+  }
+
+  auto itOn     = m_mapAlarmOn.find(var);
+  auto itOff    = m_mapAlarmOff.find(var);
+  CAlarm *pOn   = (m_mapAlarmOn.end() == itOn) ? nullptr : itOn->second;
+  CAlarm *pOff  = (m_mapAlarmOff.end() == itOff) ? nullptr : itOff->second;
+
+  if (nullptr != pOn) {
+    if (pOn->check(value)) {
+      if (!pOn->isOneShot() || !pOn->isSent()) {
+        if (sendAlarm(pItem, pOn, VSCP_TYPE_ALARM_ALARM)) {
+          pOn->setSentFlag(true);
+        }
+      }
+    }
+    else if (nullptr == pOff) {
+      pOn->setSentFlag(false);
+    }
+  }
+
+  if (nullptr != pOff) {
+    if (pOff->check(value)) {
+      if (nullptr != pOn) {
+        // Reset an active alarm once
+        if (pOn->isSent() && !pOn->check(value)) {
+          if (sendAlarm(pItem, pOff, VSCP_TYPE_ALARM_RESET)) {
+            pOn->setSentFlag(false);
+          }
+        }
+      }
+      else if (!pOff->isOneShot() || !pOff->isSent()) {
+        if (sendAlarm(pItem, pOff, VSCP_TYPE_ALARM_RESET)) {
+          pOff->setSentFlag(true);
+        }
+      }
+    }
+    else if (nullptr == pOn) {
+      pOff->setSentFlag(false);
+    }
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////////////

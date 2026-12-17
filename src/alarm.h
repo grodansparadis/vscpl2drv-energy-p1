@@ -37,7 +37,7 @@
 #include <sstream>
 #include <string>
 
-enum class alarm_op { gt, lt };
+enum class alarm_op { gt, lt, ge, le, eq, ne };
 
 class CAlarm {
 
@@ -95,12 +95,18 @@ public:
 
   /*!
     Set operation from string
-    @param strop Operation in string format
-            "<" - Less than
-            ">" - Greate than
-    @return true on success        
+    @param strop Operation in string format: ">", "<", ">=", "<=", "==" or "!="
+    @return true on success, false for an unknown operation (the operation
+            is then not changed)
   */
   bool setOperation(const std::string& strop);
+
+  /*!
+    Compare a measurement value with the limit
+    @param value The measurement value
+    @return true if "value op limit" is true, for example value > limit
+  */
+  bool check(double value) const;
 
   /*
     Value

@@ -10,7 +10,7 @@
 * `0000.424` is the value;
 * `kW` is its unit.
 
-For every line of a telegram (with a correct CRC) that starts with the `token` of an item, the driver multiplies the value by `factor`, looks up the unit in `units`, and sends an event.
+For every line of a telegram (with a correct CRC) that starts with the `token` of an item, the driver multiplies the value by `factor`, looks up the unit in `units`, and sends an event. The value and unit are taken from the last `(...)` of the line, so lines with a time stamp before the value, such as the gas meter's `0-1:24.2.1(101209112500W)(12785.123*m3)`, work too.
 
 ```json
 {
@@ -32,10 +32,11 @@ For every line of a telegram (with a correct CRC) that starts with the `token` o
 | --- | --- | --- |
 | `token` | | The OBIS code at the start of the line, for example `1-0:1.8.0`. |
 | `description` | `Undefined` | For you; the driver only logs it. |
-| `vscp-class` | 1040 | The class of the event: 1040, CLASS2.MEASUREMENT_STR. See [the classes](#the-classes). |
+| `vscp-class` | 1040 | The class of the event: 10, 1040 or 1060. See [the classes](#the-classes). |
+| `coding` | `string` | For class 10 only: `string` or `float`. See [the classes](#the-classes). |
 | `vscp-type` | 0 | The type of the event, the kind of measurement: 13 energy, 14 power, 16 voltage, 5 current, 64 reactive power, 65 reactive energy. All types are in [CLASS1.MEASUREMENT](https://grodansparadis.github.io/vscp-doc-spec/#/./class1.measurement). |
-| `sensorindex` | 0 | The sensor index in the event. |
-| `zone`, `subzone` | 0 | The zone and subzone in the event. |
+| `sensorindex` | 0 | The sensor index in the event. 0-7 for class 10. |
+| `zone`, `subzone` | 0 | The zone and subzone in the event (classes 1040 and 1060). |
 | `guid-lsb` | 0 | The least significant byte of the event's GUID; the other 15 bytes are the driver's `guid`. Gives each value a GUID of its own. |
 | `factor` | 1 | The value from the meter is multiplied by this. For example 1000 to send kW as W. |
 | `units` | | The units of the meter, each with the VSCP unit code to send. See [Units](#units). |
@@ -43,12 +44,13 @@ For every line of a telegram (with a correct CRC) that starts with the `token` o
 
 ## The classes
 
-Use class **1040**, CLASS2.MEASUREMENT_STR. The value is sent as text, as the meter gives it (after `factor`), with the sensor index, zone and subzone in the event.
+| Class | | The value is sent as |
+| --- | --- | --- |
+| **1040** | [CLASS2.MEASUREMENT_STR](https://grodansparadis.github.io/vscp-doc-spec/#/./class2.measurement_str) | text, with sensor index, zone, subzone and unit. The default. |
+| **1060** | [CLASS2.MEASUREMENT_FLOAT](https://grodansparadis.github.io/vscp-doc-spec/#/./class2.measurement_float) | a 64-bit floating point number, with sensor index, zone, subzone and unit. |
+| **10** | [CLASS1.MEASUREMENT](https://grodansparadis.github.io/vscp-doc-spec/#/./class1.measurement) | text of at most seven characters (`"coding": "string"`, the default), or a 32-bit floating point number (`"coding": "float"`). Class 10 has no zone or subzone, and the sensor index is 0-7. |
 
-Other classes do not work in the current driver:
-
-* **1060**, CLASS2.MEASUREMENT_FLOAT, sends no event: the driver logs "Failed to build level II string measurement event" for each value instead. A test in the code is the wrong way round.
-* **10**, CLASS1.MEASUREMENT, and the other Level I measurement classes: the event is built but not sent.
+An item with another class is ignored, and the driver logs an error when it reads the configuration.
 
 ## Units
 
@@ -63,7 +65,7 @@ Other classes do not work in the current driver:
 | `V` | 16, voltage | 0, V | 1 |
 | `A` | 5, current | 0, A | 1 |
 
-A unit that is not in `units` gives unit code -1, which is not a valid unit. List every unit your meter uses.
+A unit that is not in `units` is sent as unit 0, the default unit of the type, and the driver logs a warning (once per item). List every unit your meter uses.
 
 ## The OBIS codes of a DSMR meter
 
@@ -85,9 +87,8 @@ The codes used by electricity meters, as in the sample configuration:
 
 Some meters send `1-0:1.8.1` and `1-0:1.8.2` (tariff 1 and 2) instead of `1-0:1.8.0`. Check what your meter sends with the [test program](./debug.md) or a terminal program.
 
-## Limits
+## Tokens
 
-* The value is read from a fixed place in the line, the 12th character. That fits the electricity lines above, whose values are padded with zeros. Lines that start with a time stamp, such as the gas meter's `0-1:24.2.1(101209112500W)(12785.123*m3)`, are not read correctly.
-* A token matches every line that starts with it. Write the whole code, `1-0:1.8.0` and not `1-0:1.8`.
+A token matches every line that starts with it. Write the whole code, `1-0:1.8.0` and not `1-0:1.8`.
 
 [filename](./bottom-copyright.md ':include')

@@ -36,9 +36,14 @@
 
 CAlarm::CAlarm()
 {
-  m_name    = "";
-  m_zone    = 0;
-  m_subzone = 0;
+  m_name      = "";
+  m_bSent     = false;
+  m_op        = alarm_op::gt;
+  m_value     = 0;
+  m_bOneShot  = false;
+  m_alarmByte = 0;
+  m_zone      = 0;
+  m_subzone   = 0;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -114,5 +119,44 @@ CAlarm::setOperation(const std::string &strop)
   else if ("<" == strop) {
     m_op = alarm_op::lt;
   }
+  else if (">=" == strop) {
+    m_op = alarm_op::ge;
+  }
+  else if ("<=" == strop) {
+    m_op = alarm_op::le;
+  }
+  else if ("==" == strop) {
+    m_op = alarm_op::eq;
+  }
+  else if ("!=" == strop) {
+    m_op = alarm_op::ne;
+  }
+  else {
+    return false;
+  }
   return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// check
+//
+
+bool
+CAlarm::check(double value) const
+{
+  switch (m_op) {
+    case alarm_op::gt:
+      return value > m_value;
+    case alarm_op::lt:
+      return value < m_value;
+    case alarm_op::ge:
+      return value >= m_value;
+    case alarm_op::le:
+      return value <= m_value;
+    case alarm_op::eq:
+      return value == m_value;
+    case alarm_op::ne:
+      return value != m_value;
+  }
+  return false;
 }

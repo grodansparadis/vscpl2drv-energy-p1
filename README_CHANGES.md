@@ -7,6 +7,12 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- CLASS2.MEASUREMENT_FLOAT (1060) events are sent; a test was the wrong way round, so they were only sent when building them failed
+- CLASS1.MEASUREMENT (10) events are sent (they were built but never queued), with the unit and sensor index in the right places; new item setting "coding" ("string" or "float"). An item with another class is refused with an error when the configuration is read
+- The value and unit are read from the last "(...)" of a line, not from a fixed position, so lines with a time stamp before the value (the gas meter's 0-1:24.2.1) work. A line without a number is logged and skipped instead of throwing in the worker thread
+- A unit that is not in "units" is sent as unit 0 with a warning (once per item); it was sent as -1 (255)
+- Alarms: the comparison was the wrong way round; all of >, <, >=, <=, == and != work (only > and < were read, and an unknown operator now drops the alarm with an error); an off alarm is no longer dropped when its variable has an on alarm, and the two work as a pair (Alarm occurred while the on condition holds, or once with one-shot; Alarm reset once when the off condition is reached); an off alarm always sends Alarm reset; one-shot alarms are armed again; the alarm fields are initialised (an alarm could be sent at once from uninitialised memory)
+- Man page rewritten to match the driver
 - Manual in docsify format (docs/), on GitHub Pages: https://grodansparadis.github.io/vscpl2drv-energy-p1. Checked against the code, with the known problems (class 1060 and Level I events are not sent, alarm comparisons) documented. The README is shortened to point to it
 - The PDF manual is attached to every release (vscpl2drv-energy-p1-<tag>.pdf) and kept as vscpl2drv-energy-p1.pdf on the docs-latest release (workflow docs-pdf.yml)
 - Linux packages: the sample configuration and man page are in /usr/share (they were in /usr/local/share)
