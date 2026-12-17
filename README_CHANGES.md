@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.9 - 2026-12-17
+
 - CLASS2.MEASUREMENT_FLOAT (1060) events are sent; a test was the wrong way round, so they were only sent when building them failed
 - CLASS1.MEASUREMENT (10) events are sent (they were built but never queued), with the unit and sensor index in the right places; new item setting "coding" ("string" or "float"). An item with another class is refused with an error when the configuration is read
 - The value and unit are read from the last "(...)" of a line, not from a fixed position, so lines with a time stamp before the value (the gas meter's 0-1:24.2.1) work. A line without a number is logged and skipped instead of throwing in the worker thread
