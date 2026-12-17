@@ -25,5 +25,5 @@
 
 #define MAJOR_VERSION 26
 #define MINOR_VERSION 12
-#define RELEASE_VERSION 6
+#define RELEASE_VERSION 7
 #define BUILD_VERSION       0
