@@ -25,7 +25,7 @@ A VSCP Level II driver that reads an electricity meter with a P1 port ([DSMR 5.0
 
 ## Install
 
-[Releases](https://github.com/grodansparadis/vscpl2drv-energy-p1/releases) have packages for Linux (deb, rpm, tar.gz, zip), Raspberry Pi (arm64 and armhf deb), macOS and Windows, with SHA256 checksums. See [Install the driver](https://grodansparadis.github.io/vscpl2drv-energy-p1/#/install).
+[Releases](https://github.com/grodansparadis/vscpl2drv-energy-p1/releases) have packages for Linux (deb, rpm, tar.gz, zip), Raspberry Pi (arm64 and armhf deb, for Raspberry Pi OS bookworm and trixie), macOS and Windows, with SHA256 checksums. See [Install the driver](https://grodansparadis.github.io/vscpl2drv-energy-p1/#/install).
 
 ## Build
 

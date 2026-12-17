@@ -5,12 +5,16 @@ Every [release](https://github.com/grodansparadis/vscpl2drv-energy-p1/releases) 
 | Platform | Package |
 | --- | --- |
 | Debian, Ubuntu (x86_64) | `vscpl2drv-energy-p1_<version>_amd64.deb` |
-| Raspberry Pi OS, 64-bit | `vscpl2drv-energy-p1_<version>_arm64.deb` |
-| Raspberry Pi OS, 32-bit | `vscpl2drv-energy-p1_<version>_armhf.deb` |
+| Raspberry Pi OS 13 (trixie), 64-bit | `vscpl2drv-energy-p1_<version>_arm64_trixie.deb` |
+| Raspberry Pi OS 13 (trixie), 32-bit | `vscpl2drv-energy-p1_<version>_armhf_trixie.deb` |
+| Raspberry Pi OS 12 (bookworm), 64-bit | `vscpl2drv-energy-p1_<version>_arm64_bookworm.deb` |
+| Raspberry Pi OS 12 (bookworm), 32-bit | `vscpl2drv-energy-p1_<version>_armhf_bookworm.deb` |
 | Fedora, RHEL (x86_64) | `vscpl2drv-energy-p1_<version>.rpm` |
 | Any Linux (x86_64) | `vscpl2drv-energy-p1_<version>.tar.gz` or `.zip` |
 | macOS (Apple silicon) | `vscpl2drv-energy-p1_<version>_macos.dmg`, `.tar.gz` or `.zip` |
 | Windows (x64) | `vscpl2drv-energy-p1_<version>_windows.zip` |
+
+`cat /etc/os-release` shows which Raspberry Pi OS release you have (`VERSION_CODENAME`). Take the package for that release: trixie renamed the OpenSSL library package (`libssl3t64`), so a bookworm package stops with "Depends: libssl3 but it is not installable" on trixie.
 
 Check a download against `SHA256SUMS`:
 
