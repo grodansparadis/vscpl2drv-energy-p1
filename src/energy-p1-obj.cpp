@@ -1134,7 +1134,7 @@ CEnergyP1::doLoadConfig(std::string &path, bool configureLogging)
           }
         }
         else {
-          spdlog::error("ReadConfig: Invalid type = {0} for alarm [{1}}.", strType, pAlarm->getVariable());
+          spdlog::error("ReadConfig: Invalid type = {0} for alarm [{1}].", strType, pAlarm->getVariable());
           delete pAlarm;
           pAlarm = nullptr;
         }
@@ -1370,7 +1370,7 @@ CEnergyP1::readVariable(vscpEventEx &ex, const json &json_req)
     int index = j.value("index", 0); // get index
     if (index >= m_j_config["users"].size()) {
       // Index to large
-      spdlog::warn("index of array is to large [%u].", index >= m_j_config["users"].size());
+      spdlog::warn("index of array is too large [{}], there are {} users.", index, m_j_config["users"].size());
       j["result"] = VSCP_ERROR_INDEX_OOB;
       goto abort;
     }

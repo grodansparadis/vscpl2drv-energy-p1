@@ -302,7 +302,7 @@ tcpipListenThread(void* pData)
                                       pClientObj))) {
               spdlog::get("logger")->error(
                 "[TCP/IP srv] -- Failed to run client "
-                "tcp/ip client thread. error=%d",
+                "tcp/ip client thread. error={}",
                 err);
               delete pClientObj;
               stcp_close_connection(conn);
