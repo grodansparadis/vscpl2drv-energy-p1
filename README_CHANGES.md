@@ -7,6 +7,11 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- Manual in docsify format (docs/), on GitHub Pages: https://grodansparadis.github.io/vscpl2drv-energy-p1. Checked against the code, with the known problems (class 1060 and Level I events are not sent, alarm comparisons) documented. The README is shortened to point to it
+- The PDF manual is attached to every release (vscpl2drv-energy-p1-<tag>.pdf) and kept as vscpl2drv-energy-p1.pdf on the docs-latest release (workflow docs-pdf.yml)
+- Linux packages: the sample configuration and man page are in /usr/share (they were in /usr/local/share)
+- Sample configuration: "izone" is "zone", and the first of two "alarms" lists (which the driver never read) is removed
+
 ## v26.12.5 - 2026-12-17
 
 - Build against vscp master dedd2a08b (was 6161b4765): Comm::isOpen() fix, serial port opened with O_NOCTTY, newer class and type definitions, the MQTT client flag fix

@@ -44,3 +44,6 @@ artifacts/
 
 # Codacy tooling
 .codacy/
+
+# The PDF manual made by docs/tools/make-pdf.mjs
+docs/*.pdf

@@ -123,6 +123,12 @@ set(VSCP_LEVEL2_DRV_DIR /var/lib/vscp/drivers/level2/)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # --- System Libraries ---
+# On Linux the sample configuration and the man page go under /usr, where
+# the packages of the VSCP daemons put theirs (the driver itself goes to
+# /var/lib/vscp/drivers/level2). They went to /usr/local before.
+if(UNIX AND NOT APPLE AND CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    set(CMAKE_INSTALL_PREFIX "/usr" CACHE PATH "Install prefix" FORCE)
+endif()
 include(GNUInstallDirs)
 
 # Disable ABI warnings emitted by GCC when compiling nlohmann.

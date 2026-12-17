@@ -1,0 +1,68 @@
+# Install the driver
+
+Every [release](https://github.com/grodansparadis/vscpl2drv-energy-p1/releases) has packages for all platforms, a `SHA256SUMS` file with their checksums, and this manual as a PDF.
+
+| Platform | Package |
+| --- | --- |
+| Debian, Ubuntu (x86_64) | `vscpl2drv-energy-p1_<version>_amd64.deb` |
+| Raspberry Pi OS, 64-bit | `vscpl2drv-energy-p1_<version>_arm64.deb` |
+| Raspberry Pi OS, 32-bit | `vscpl2drv-energy-p1_<version>_armhf.deb` |
+| Fedora, RHEL (x86_64) | `vscpl2drv-energy-p1_<version>.rpm` |
+| Any Linux (x86_64) | `vscpl2drv-energy-p1_<version>.tar.gz` or `.zip` |
+| macOS (Apple silicon) | `vscpl2drv-energy-p1_<version>_macos.dmg`, `.tar.gz` or `.zip` |
+| Windows (x64) | `vscpl2drv-energy-p1_<version>_windows.zip` |
+
+Check a download against `SHA256SUMS`:
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS      # Linux
+shasum -a 256 -c --ignore-missing SHA256SUMS  # macOS
+```
+
+## Linux and Raspberry Pi
+
+```bash
+sudo apt install ./vscpl2drv-energy-p1_<version>_amd64.deb
+```
+
+The package installs:
+
+| File | |
+| --- | --- |
+| `/var/lib/vscp/drivers/level2/libvscpl2drv-energy-p1.so` | The driver |
+| `/usr/share/vscpl2drv-energy-p1/energyp1.json` | A sample configuration, made for the meters of the Swedish grid company Ellevio |
+| `/usr/share/man/man1/vscpl2drv-energy-p1.1` | The man page |
+
+Packages before 26.12.6 put the sample configuration and the man page under `/usr/local/share`.
+
+Then:
+
+1. Copy the sample configuration to `/etc/vscp/energyp1.json` and set the serial port in it (see [Configure the driver](./configure.md)).
+2. Let the daemon open the serial port. The daemons run as the user `vscp`; add it to the group that owns the port (`dialout` on Debian and Raspberry Pi OS):
+
+   ```bash
+   sudo usermod -aG dialout vscp
+   ```
+
+3. [Add the driver to the daemon](./daemon.md) and restart the daemon.
+
+## Windows
+
+Unpack the zip. The `bin` folder has `vscpl2drv-energy-p1.dll` and the Microsoft runtime DLLs it needs; keep them together. Point `path-driver` in the daemon's configuration to the DLL, and the serial `port` in the driver's configuration to the meter's COM port, for example `COM3`.
+
+## macOS
+
+Unpack the archive or open the disk image, and point `path-driver` to `libvscpl2drv-energy-p1.dylib`. The serial port is a `/dev/cu.usbserial-...` device.
+
+## The newest build
+
+Each push to `main` builds all packages in GitHub Actions. The newest packages, before they are in a release, can be downloaded from the successful runs (the build badges on the [repository page](https://github.com/grodansparadis/vscpl2drv-energy-p1) link to them), or with the script in the repository:
+
+```bash
+scripts/download-artifacts.sh                     # all platforms into ./artifacts
+scripts/download-artifacts.sh linux raspberry-pi-arm64
+```
+
+The script needs the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`, and checks every package against its checksum. Artifacts are kept for 90 days.
+
+[filename](./bottom-copyright.md ':include')

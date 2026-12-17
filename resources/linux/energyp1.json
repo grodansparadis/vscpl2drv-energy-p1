@@ -390,7 +390,7 @@
       "vscp-type": 5,
       "sensorindex": 24,
       "guid-lsb": 24,
-      "izone": 0,
+      "zone": 0,
       "subzone": 0,
       "factor": 1,
       "units": {
@@ -412,28 +412,6 @@
           "A": 0
       },
       "store": "current_l3"
-    }
-  ],
-  "alarms": [
-    {
-      "type":"on",
-      "variable": "current_l3",
-      "op": ">",
-      "value": 1234,
-      "one-shoot": false,
-      "alarm-byte":1234,
-      "zone": 1234,
-      "subzone": 1234
-    },
-    {
-      "type":"off",
-      "variable": "current_l3",
-      "op": "<",
-      "value": 1234,
-      "one-shoot": false,
-      "alarm-byte":1234,
-      "zone": 1234,
-      "subzone": 1234
     }
   ],
   "alarms": [
