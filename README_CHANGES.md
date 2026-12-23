@@ -8,6 +8,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 ## Unreleased
 
 - Docs: install with apt from the VSCP apt repository, https://apt.vscp.org
+- Fix: a log file that cannot be opened no longer stops the driver: it is reported, and the driver logs without it. The log file is only opened when file logging is enabled.
 
 ## v26.12.11 - 2026-12-17
 

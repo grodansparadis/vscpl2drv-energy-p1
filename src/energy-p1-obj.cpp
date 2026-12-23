@@ -582,22 +582,26 @@ CEnergyP1::doLoadConfig(std::string &path, bool configureLogging)
     // std::make_shared<spdlog::sinks::rotating_file_sink_mt>("log_filename",
     // 1024*1024, 5, false);
 
-    auto rotating_file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(m_path_to_log_file.c_str(),
-                                                                                     m_max_log_size,
-                                                                                     m_max_log_files);
+    std::vector<spdlog::sink_ptr> sinks{ console_sink };
 
+    // The file log, if it is enabled. A log file that cannot be opened must not
+    // stop the driver (spdlog throws): it then logs to the console only.
+    std::string fileLogError;
     if (m_bFileLogEnable) {
-      rotating_file_sink->set_level(m_fileLogLevel);
-      rotating_file_sink->set_pattern(m_fileLogPattern);
-      spdlog::debug("doLoadConfig: 'Enable file log");
+      try {
+        auto rotating_file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(m_path_to_log_file.c_str(), m_max_log_size, m_max_log_files);
+        rotating_file_sink->set_level(m_fileLogLevel);
+        rotating_file_sink->set_pattern(m_fileLogPattern);
+        spdlog::debug("doLoadConfig: 'Enable file log");
+        sinks.push_back(rotating_file_sink);
+      }
+      catch (const std::exception &ex) {
+        fileLogError = ex.what();
+      }
     }
     else {
-      // If disabled set to off
-      rotating_file_sink->set_level(spdlog::level::off);
       spdlog::debug("doLoadConfig: 'Disable file log");
     }
-
-    std::vector<spdlog::sink_ptr> sinks{ console_sink, rotating_file_sink };
     auto logger = std::make_shared<spdlog::async_logger>("logger",
                                                          sinks.begin(),
                                                          sinks.end(),
@@ -612,6 +616,12 @@ CEnergyP1::doLoadConfig(std::string &path, bool configureLogging)
     // driver object in the process) without the "already exists" exception
     // that register_logger() would throw
     spdlog::set_default_logger(logger);
+
+    if (!fileLogError.empty()) {
+      // Shown on the console even when the console log is off
+      fprintf(stderr, "[vscpl2drv-energy-p1] No log file: %s\n", fileLogError.c_str());
+      logger->error("No log file: {}", fileLogError);
+    }
   }
 
   spdlog::debug("doLoadConfig: Logging has been set up");
