@@ -22,8 +22,8 @@ include(FetchContent)
 
 # vscp commit to build against. Update both lines together; the hash is the
 # SHA256 of the downloaded tarball.
-set(VSCP_SOURCES_COMMIT dedd2a08be5543832ff1e5f6293178662f2ad238) # master
-set(VSCP_SOURCES_SHA256 6a61f855c79a44e124262b80cbc44ecde5ad52f7ab4128eb4b2bd9ca729cc857)
+set(VSCP_SOURCES_COMMIT b77097bc44cb4b210497d453f82ad177edae2f62) # 2026-12-27
+set(VSCP_SOURCES_SHA256 c01641ab0b1507a8631e4251d1d88369169508de71dc08311d5e6dd86d3d7b02)
 
 set(_vscp_sources_options)
 if(NOT CMAKE_VERSION VERSION_LESS "3.18")
