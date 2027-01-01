@@ -23,7 +23,7 @@
 // SOFTWARE.
 //
 
-#define MAJOR_VERSION 26
-#define MINOR_VERSION 12
-#define RELEASE_VERSION 17
+#define MAJOR_VERSION 27
+#define MINOR_VERSION 1
+#define RELEASE_VERSION 0
 #define BUILD_VERSION       0
